@@ -42,7 +42,11 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:14px}
 .drop{aspect-ratio:1/1;border:2px dashed #c7c2b8;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:12px;cursor:pointer;overflow:hidden;background:#fff;padding:6px}
 .drop img{width:100%;height:100%;object-fit:contain}
 .drop.over{border-color:var(--acc);background:#fff4e8}
-.slot textarea{font:inherit;font-size:13px;padding:6px;border:1px solid #bbb;border-radius:6px;resize:vertical;min-height:54px}
+.cap-ed{font:inherit;font-size:13px;padding:6px;border:1px solid #bbb;border-radius:6px;min-height:54px;background:#fff;outline:none;overflow-wrap:anywhere;white-space:pre-wrap}
+.cap-ed:focus{border-color:var(--acc)}
+.cap-ed:empty:before{content:attr(data-ph);color:#999;text-transform:none;font-weight:normal}
+#exList.up .cap-ed{text-transform:uppercase}
+.slot .top button.bbtn{font-weight:bold;min-width:28px}
 .hint{font-size:12px;color:var(--mut);margin-top:6px}
 .shuf{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;color:var(--mut)}
 .shuf code{background:#f1ede5;padding:2px 8px;border-radius:4px;color:var(--ink);font-size:14px}
@@ -112,10 +116,11 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:14px}
     </div>
     <div class="row" style="margin-top:12px">
       <label class="f wide">Istruzione sotto il titolo<input type="text" id="sInstr"></label>
+      <label class="chk"><input type="checkbox" id="sUp"> Didascalie in maiuscolo</label>
       <label class="chk"><input type="checkbox" id="sCirc"> Cerchietto in alto a destra sulle tessere</label>
       <label class="chk"><input type="checkbox" id="sSol"> Pagina delle soluzioni</label>
     </div>
-    <p class="hint">Inserisci gli eventi <b>nell’ordine corretto</b>: il generatore li mescola da solo sul foglio (nessuna tessera resta al suo posto) e scrive l’ordine giusto nella pagina delle soluzioni. Nelle didascalie usa <code>**parola**</code> per il grassetto (es. Achille **cerca** Ettore).</p>
+    <p class="hint">Inserisci gli eventi <b>nell’ordine corretto</b>: il generatore li mescola da solo sul foglio (nessuna tessera resta al suo posto) e scrive l’ordine giusto nella pagina delle soluzioni. Per il grassetto, seleziona una parola nella didascalia e premi <b>B</b> (o Ctrl+B); premi di nuovo per toglierlo. Con “Didascalie in maiuscolo” attivo, il testo viene stampato in maiuscolo comunque lo scrivi.</p>
   </div>
   <div id="exList"></div>
   <button class="primary" id="btnAdd">+ Aggiungi esercizio</button>
@@ -128,11 +133,15 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:14px}
 <script>
 const MAXN=6, MAXCARDS=6;
 const LS='ordina-sequenza-v1';
-const defSettings=()=>({n:4,title:'ORDINA LA SEQUENZA',prefix:'',instr:'Guarda le immagini e leggi le frasi. Taglia le tessere e incollale nell’ordine giusto.',color:'#E8700A',circ:true,sol:true});
+const defSettings=()=>({n:4,title:'ORDINA LA SEQUENZA',prefix:'',instr:'Guarda le immagini e leggi le frasi. Taglia le tessere e incollale nell’ordine giusto.',color:'#E8700A',circ:true,sol:true,upper:true});
 const newEx=()=>({title:'',cards:Array.from({length:MAXCARDS},()=>({img:'',text:''})),perm:null});
 let S={settings:defSettings(),exercises:[newEx()]};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const U=t=>S.settings.upper?String(t).toLocaleUpperCase('it-IT'):String(t);
+const mkHtml=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+function ser(node){let o='';node.childNodes.forEach(n=>{if(n.nodeType===3)o+=n.nodeValue.replace(/\u00a0/g,' ');else if(n.nodeType===1){const tg=n.tagName;if(tg==='BR')o+='\n';else{const inner=ser(n);const bold=tg==='B'||tg==='STRONG'||/^(bold|[6-9]00)$/.test(n.style.fontWeight);const blk=(tg==='DIV'||tg==='P');o+=(blk&&o&&!o.endsWith('\n')?'\n':'')+(bold&&inner.trim()?'**'+inner.replace(/\*\*/g,'')+'**':inner)}}});return o}
+const readCap=el=>ser(el).replace(/\*\*\*\*/g,'').replace(/\n+$/,'');
 const fmt=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
 
 /* ---------- persistenza ---------- */
@@ -198,23 +207,25 @@ function renderSettings(){
   const s=S.settings;
   $('#nSeg').innerHTML=[3,4,5,6].map(v=>`<button data-n="${v}" class="${v===s.n?'on':''}">${v}</button>`).join('');
   $('#sTitle').value=s.title;$('#sPrefix').value=s.prefix;$('#sInstr').value=s.instr;$('#sColor').value=s.color;
-  $('#sCirc').checked=s.circ;$('#sSol').checked=s.sol;
+  $('#sCirc').checked=s.circ;$('#sSol').checked=s.sol;$('#sUp').checked=s.upper;
   document.documentElement.style.setProperty('--acc',s.color);
 }
 function renderEditor(){
   renderSettings();
+  $('#exList').classList.toggle('up',S.settings.upper);
   const n=S.settings.n;
   $('#exList').innerHTML=S.exercises.map((ex,ei)=>{
     const perm=ensurePerm(ex);
     const slots=ex.cards.slice(0,n).map((c,ci)=>`
       <div class="slot" data-e="${ei}" data-c="${ci}">
         <div class="top"><b>${ci+1}</b><span></span>
+          <button data-act="bold" class="bbtn" title="Grassetto sulla parola selezionata (Ctrl+B)">B</button>
           <button data-act="left" title="Sposta prima" ${ci===0?'disabled':''}>←</button>
           <button data-act="right" title="Sposta dopo" ${ci===n-1?'disabled':''}>→</button>
           ${c.img?'<button data-act="rmimg" title="Togli immagine">✕</button>':''}
         </div>
         <div class="drop" tabindex="0" data-act="pick">${c.img?`<img src="${c.img}" alt="">`:'Clicca, trascina<br>o incolla<br>un’immagine'}</div>
-        <textarea data-act="text" placeholder="Didascalia (usa **parola** per il grassetto)">${esc(c.text)}</textarea>
+        <div class="cap-ed" contenteditable="true" spellcheck="true" data-act="text" data-ph="Didascalia (seleziona una parola e premi B)">${mkHtml(c.text)}</div>
       </div>`).join('');
     return `<div class="ex" data-e="${ei}">
       <div class="exhead"><span class="num">Esercizio ${ei+1}</span>
@@ -231,8 +242,8 @@ function renderEditor(){
 }
 // eventi impostazioni
 $('#nSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.settings.n=+b.dataset.n;save();renderEditor()});
-const bind=(id,k,type)=>$(id).addEventListener('input',e=>{S.settings[k]=type==='c'?e.target.checked:e.target.value;if(k==='color')document.documentElement.style.setProperty('--acc',e.target.value);save()});
-bind('#sTitle','title');bind('#sPrefix','prefix');bind('#sInstr','instr');bind('#sColor','color');bind('#sCirc','circ','c');bind('#sSol','sol','c');
+const bind=(id,k,type)=>$(id).addEventListener('input',e=>{S.settings[k]=type==='c'?e.target.checked:e.target.value;if(k==='color')document.documentElement.style.setProperty('--acc',e.target.value);if(k==='upper')$('#exList').classList.toggle('up',S.settings.upper);save()});
+bind('#sTitle','title');bind('#sPrefix','prefix');bind('#sInstr','instr');bind('#sColor','color');bind('#sCirc','circ','c');bind('#sUp','upper','c');bind('#sSol','sol','c');
 $('#btnAdd').onclick=()=>{S.exercises.push(newEx());save();renderEditor();window.scrollTo(0,document.body.scrollHeight)};
 
 // eventi lista esercizi (delegati)
@@ -241,6 +252,7 @@ $('#exList').addEventListener('click',e=>{
   const t=e.target.closest('[data-act]');if(!t)return;
   const ex=t.closest('.ex');if(!ex)return;const ei=+ex.dataset.e;const slot=t.closest('.slot');const ci=slot?+slot.dataset.c:null;const E=S.exercises[ei];
   switch(t.dataset.act){
+    case 'bold':{const ed=slot&&slot.querySelector('.cap-ed'),sel=getSelection();if(!ed||!sel.rangeCount||!ed.contains(sel.anchorNode)||sel.isCollapsed){alert('Seleziona prima una parola nella didascalia.');break}document.execCommand('bold');E.cards[ci].text=readCap(ed);save();break}
     case 'pick':pickFile(false,f=>setImg(ei,ci,f[0]));break;
     case 'rmimg':E.cards[ci].img='';save();renderEditor();break;
     case 'left':case 'right':{const d=t.dataset.act==='left'?-1:1,n=S.settings.n,j=ci+d;if(j<0||j>=n)break;[E.cards[ci],E.cards[j]]=[E.cards[j],E.cards[ci]];save();renderEditor();break}
@@ -257,9 +269,12 @@ $('#exList').addEventListener('click',e=>{
 $('#exList').addEventListener('input',e=>{
   const t=e.target,ex=t.closest('.ex');if(!ex)return;const E=S.exercises[+ex.dataset.e];
   if(t.dataset.act==='etitle')E.title=t.value;
-  if(t.dataset.act==='text'){E.cards[+t.closest('.slot').dataset.c].text=t.value}
+  if(t.dataset.act==='text'){E.cards[+t.closest('.slot').dataset.c].text=readCap(t)}
   save();
 });
+$('#exList').addEventListener('mousedown',e=>{if(e.target.closest('[data-act="bold"]'))e.preventDefault()});
+$('#exList').addEventListener('paste',e=>{const ed=e.target.closest&&e.target.closest('.cap-ed');if(!ed)return;if([...(e.clipboardData.items||[])].some(i=>i.type.startsWith('image/')))return;e.preventDefault();e.stopPropagation();document.execCommand('insertText',false,e.clipboardData.getData('text/plain').replace(/\s*\n\s*/g,' '))},true);
+$('#exList').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest&&e.target.closest('.cap-ed')){e.preventDefault();document.execCommand('insertLineBreak')}});
 // trascinamento, hover/focus per incolla
 const L=$('#exList');
 L.addEventListener('dragover',e=>{const d=e.target.closest('.drop');if(d){e.preventDefault();d.classList.add('over')}});
@@ -282,7 +297,7 @@ function sheetHTML(ex,ei){
   if(S.exercises.length>1)heads.push('Esercizio '+(ei+1));
   if(ex.title.trim())heads.push(esc(ex.title.trim()));
   const card=i=>{const c=ex.cards[i];
-    return `<div class="card">${s.circ?'<i class="circ"></i>':''}<div class="im ${c.img?'':'empty'}">${c.img?`<img src="${c.img}" alt="">`:'immagine'}</div><div class="cap">${fmt(c.text)}</div></div>`};
+    return `<div class="card">${s.circ?'<i class="circ"></i>':''}<div class="im ${c.img?'':'empty'}">${c.img?`<img src="${c.img}" alt="">`:'immagine'}</div><div class="cap">${fmt(U(c.text))}</div></div>`};
   const cards=perm.map(card).join('');
   const pastes=Array.from({length:n},(_,i)=>`<div class="pwrap"><div class="pb"><span>${i+1}</span></div>${i<n-1?`<div class="arr" style="left:calc(100% + ${gap/2}mm - 3mm)">→</div>`:''}</div>`).join('');
   return `<section class="sheet" style="--cw:${cw}mm;--is:${is}mm;--gap:${gap}mm;--fs:${fs}">
@@ -297,7 +312,7 @@ function solHTML(){
   const s=S.settings;
   const body=S.exercises.map((ex,ei)=>{
     const perm=ensurePerm(ex);
-    const items=Array.from({length:s.n},(_,i)=>`<li>${fmt(ex.cards[i].text||'—')}</li>`).join('');
+    const items=Array.from({length:s.n},(_,i)=>`<li>${fmt(U(ex.cards[i].text||'—'))}</li>`).join('');
     const head=`Esercizio ${ei+1}`+(ex.title.trim()?` · ${esc(ex.title.trim())}`:'');
     return `<h3>${head}</h3><ol>${items}</ol><div class="pos">Posizione delle tessere sul foglio, da sinistra a destra: ${perm.map(v=>v+1).join(', ')}</div>`;
   }).join('');
@@ -376,7 +391,7 @@ async function buildDocx(){
       cells+=`<w:tc><w:tcPr><w:tcW w:w="${W}" w:type="dxa"/>${bd('dashed',10,'555555')}<w:tcMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tcMar></w:tcPr>`
         +para(s.circ?runs('○',{sz:26,col:'666666'}):'',{jc:'right'})
         +para(im,{jc:'center',af:80})
-        +para(runs(c.text,{sz:fsz}),{jc:'center'})+`</w:tc>`;
+        +para(runs(U(c.text),{sz:fsz}),{jc:'center'})+`</w:tc>`;
       if(i<n-1)cells+=`<w:tc><w:tcPr><w:tcW w:w="${G}" w:type="dxa"/>${nob}</w:tcPr>${para('')}</w:tc>`;
     }
     body+=tbl(cols,`<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells}</w:tr>`);
@@ -394,7 +409,7 @@ async function buildDocx(){
     S.exercises.forEach((ex,ei)=>{
       const perm=ensurePerm(ex);
       body+=para(runs(`Esercizio ${ei+1}`+(ex.title.trim()?` · ${ex.title.trim()}`:''),{sz:28,b:1}),{bf:200,af:80});
-      for(let i=0;i<n;i++)body+=para(runs(`${i+1}.  ${ex.cards[i].text||'—'}`,{sz:24}),{af:40});
+      for(let i=0;i<n;i++)body+=para(runs(`${i+1}.  ${U(ex.cards[i].text||'—')}`,{sz:24}),{af:40});
       body+=para(runs('Posizione delle tessere sul foglio, da sinistra a destra: '+perm.map(v=>v+1).join(', '),{sz:20,col:'777777'}),{bf:80,af:80});
     });
   }
