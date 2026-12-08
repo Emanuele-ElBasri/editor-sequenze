@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ordina la sequenza · generatore di schede</title>
+<title>El Basri - Ordina la sequenza · generatore di schede</title>
 <style>
-:root{--acc:#E8700A;--ink:#222;--mut:#6b6b6b;--line:#d8d4cc;--bg:#f6f3ee;--card:#fff}
+:root{--acc:#069494;--ink:#222;--mut:#6b6b6b;--line:#d8d4cc;--bg:#f6f3ee;--card:#fff}
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg)}
 header.app{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;position:sticky;top:0;z-index:5}
@@ -50,6 +50,22 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:14px}
 .hint{font-size:12px;color:var(--mut);margin-top:6px}
 .shuf{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;color:var(--mut)}
 .shuf code{background:#f1ede5;padding:2px 8px;border-radius:4px;color:var(--ink);font-size:14px}
+/* trascinamento di esercizi e tessere */
+.ex,.slot{position:relative}
+.exhead .grip,.slot .top .grip{cursor:grab;color:#aaa;font-size:16px;letter-spacing:-2px;user-select:none;padding:0 2px}
+.exhead .grip:hover,.slot .top .grip:hover{color:var(--ink)}
+.exhead .num,.slot .top b,.drop{cursor:grab}
+.drag-src{opacity:.35}
+.dy-before::before,.dy-after::after,.dx-before::before,.dx-after::after{content:"";position:absolute;background:var(--acc);border-radius:2px;z-index:4}
+.dy-before::before{left:-4px;right:-4px;top:-10px;height:4px}
+.dy-after::after{left:-4px;right:-4px;bottom:-10px;height:4px}
+.dx-before::before{top:-4px;bottom:-4px;left:-8px;width:4px}
+.dx-after::after{top:-4px;bottom:-4px;right:-8px;width:4px}
+body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!important}
+body.dragging .slot.hot{border-color:var(--line);box-shadow:none}
+.ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#fff;border:2px solid var(--acc);border-radius:8px;box-shadow:0 6px 18px #0004;max-width:300px;font-size:13px}
+.ghost img{width:44px;height:44px;object-fit:contain}
+.ghost b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .warn{background:#fff4e0;border:1px solid #f0c97a;padding:8px 12px;border-radius:8px;font-size:13px;margin-bottom:12px}
 /* anteprima / stampa */
 #pages{zoom:.62;display:flex;flex-direction:column;gap:18px;align-items:center}
@@ -92,7 +108,7 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:14px}
 </head>
 <body>
 <header class="app">
-  <h1>Ordina la sequenza</h1>
+  <h1>El Basri - Ordina la sequenza</h1>
   <button class="tab on" id="tabE">Modifica</button>
   <button class="tab" id="tabP">Anteprima e stampa</button>
   <span class="sp"></span>
@@ -133,7 +149,7 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:14px}
 <script>
 const MAXN=6, MAXCARDS=6;
 const LS='ordina-sequenza-v1';
-const defSettings=()=>({n:4,title:'ORDINA LA SEQUENZA',prefix:'',instr:'Guarda le immagini e leggi le frasi. Taglia le tessere e incollale nell’ordine giusto.',color:'#E8700A',circ:true,sol:true,upper:true});
+const defSettings=()=>({n:4,title:'ORDINA LA SEQUENZA',prefix:'',instr:'Guarda le immagini e leggi le frasi. Taglia le tessere e incollale nell’ordine giusto.',color:'#069494',circ:true,sol:true,upper:true});
 const newEx=()=>({title:'',cards:Array.from({length:MAXCARDS},()=>({img:'',text:''})),perm:null});
 let S={settings:defSettings(),exercises:[newEx()]};
 const $=s=>document.querySelector(s);
@@ -218,7 +234,7 @@ function renderEditor(){
     const perm=ensurePerm(ex);
     const slots=ex.cards.slice(0,n).map((c,ci)=>`
       <div class="slot" data-e="${ei}" data-c="${ci}">
-        <div class="top"><b>${ci+1}</b><span></span>
+        <div class="top"><span class="grip" title="Trascina per spostare la tessera" aria-hidden="true">⋮⋮</span><b title="Trascina per spostare la tessera">${ci+1}</b><span></span>
           <button data-act="bold" class="bbtn" title="Grassetto sulla parola selezionata (Ctrl+B)">B</button>
           <button data-act="left" title="Sposta prima" ${ci===0?'disabled':''}>←</button>
           <button data-act="right" title="Sposta dopo" ${ci===n-1?'disabled':''}>→</button>
@@ -228,7 +244,7 @@ function renderEditor(){
         <div class="cap-ed" contenteditable="true" spellcheck="true" data-act="text" data-ph="Didascalia (seleziona una parola e premi B)">${mkHtml(c.text)}</div>
       </div>`).join('');
     return `<div class="ex" data-e="${ei}">
-      <div class="exhead"><span class="num">Esercizio ${ei+1}</span>
+      <div class="exhead"><span class="grip" title="Trascina per spostare l’esercizio" aria-hidden="true">⋮⋮</span><span class="num" title="Trascina per spostare l’esercizio">Esercizio ${ei+1}</span>
         <input type="text" data-act="etitle" placeholder="Titolo dell’esercizio (facoltativo)" value="${esc(ex.title)}">
         <button data-act="multi">Carica più immagini…</button>
         <button data-act="dup">Duplica</button>
@@ -284,6 +300,72 @@ L.addEventListener('drop',e=>{const d=e.target.closest('.drop');if(!d)return;e.p
 const setHot=e=>{const s=e.target.closest&&e.target.closest('.slot');if(s){hotSlot={e:+s.dataset.e,c:+s.dataset.c};document.querySelectorAll('.slot.hot').forEach(x=>x.classList.remove('hot'));s.classList.add('hot')}};
 L.addEventListener('mouseover',setHot);L.addEventListener('focusin',setHot);
 L.addEventListener('mouseleave',()=>{if(!document.activeElement.closest?.('.slot')){hotSlot=null;document.querySelectorAll('.slot.hot').forEach(x=>x.classList.remove('hot'))}});
+
+/* ---------- trascinamento: esercizi (in verticale) e tessere (in orizzontale, nello stesso esercizio) ---------- */
+let D=null;
+const SORTS=[
+  { // tessera: dalla barra in alto o dall’immagine, non dalla didascalia né dai pulsanti
+    item:e=>e.target.closest('.cap-ed,button,input')?null:e.target.closest('.slot'),
+    axis:'x', sibs:el=>[...el.parentNode.querySelectorAll(':scope>.slot')],
+    ghost:el=>{const c=S.exercises[+el.dataset.e].cards[+el.dataset.c];return (c.img?`<img src="${c.img}" alt="">`:'')+`<b>${esc(U(c.text.replace(/\*\*/g,''))||'tessera '+(+el.dataset.c+1))}</b>`},
+    drop:(el,from,to)=>{const C=S.exercises[+el.dataset.e].cards;const [c]=C.splice(from,1);C.splice(to,0,c)}
+  },
+  { // esercizio: dall’intestazione, non dal titolo né dai pulsanti
+    item:e=>e.target.closest('button,input')?null:(e.target.closest('.exhead')&&e.target.closest('.ex')),
+    axis:'y', sibs:()=>[...L.querySelectorAll(':scope>.ex')],
+    ghost:el=>{const ex=S.exercises[+el.dataset.e];return `<b>Esercizio ${+el.dataset.e+1}${ex.title.trim()?' · '+esc(ex.title.trim()):''}</b>`},
+    drop:(el,from,to)=>{const [x]=S.exercises.splice(from,1);S.exercises.splice(to,0,x)}
+  }
+];
+L.addEventListener('dragstart',e=>{if(e.target.tagName==='IMG')e.preventDefault()});   // niente trascinamento nativo delle immagini
+L.addEventListener('pointerdown',e=>{
+  if(e.button!==0||D)return;
+  for(const o of SORTS){const el=o.item(e);if(el){
+    D={o,el,x0:e.clientX,y0:e.clientY,cx:e.clientX,cy:e.clientY,on:false,ghost:null,to:null,raf:0};
+    addEventListener('pointermove',dMove);addEventListener('pointerup',dUp);addEventListener('pointercancel',dEnd);addEventListener('keydown',dKey,true);
+    return}}
+});
+function dMove(e){
+  if(!D)return;D.cx=e.clientX;D.cy=e.clientY;
+  if(!D.on){
+    if(Math.hypot(D.cx-D.x0,D.cy-D.y0)<6)return;
+    D.on=true;D.from=D.o.sibs(D.el).indexOf(D.el);
+    D.ghost=document.createElement('div');D.ghost.className='ghost';D.ghost.innerHTML=D.o.ghost(D.el);document.body.appendChild(D.ghost);
+    document.body.classList.add('dragging');D.el.classList.add('drag-src');
+    if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();getSelection().removeAllRanges();
+    D.raf=requestAnimationFrame(dTick);
+  }
+  D.ghost.style.transform=`translate(${D.cx+14}px,${D.cy+10}px)`;
+  dFind();
+}
+const dClear=()=>document.querySelectorAll('.dx-before,.dx-after,.dy-before,.dy-after').forEach(x=>x.classList.remove('dx-before','dx-after','dy-before','dy-after'));
+function dFind(){
+  dClear();D.to=null;
+  const els=D.o.sibs(D.el),x=D.o.axis==='x';let i=els.length;
+  for(let k=0;k<els.length;k++){const r=els[k].getBoundingClientRect();if(x?D.cx<r.left+r.width/2:D.cy<r.top+r.height/2){i=k;break}}
+  if(i===D.from||i===D.from+1)return;                       // resterebbe dov’è
+  const a=D.o.axis;
+  if(i<els.length)els[i].classList.add('d'+a+'-before');else els[els.length-1].classList.add('d'+a+'-after');
+  D.to=i>D.from?i-1:i;
+}
+function dTick(){
+  if(!D||!D.on)return;
+  const top=$('header.app').getBoundingClientRect().bottom,E=70,bot=innerHeight;
+  let dy=0;
+  if(D.cy<top+E)dy=-Math.round(Math.min(1,(top+E-D.cy)/E)*18);else if(D.cy>bot-E)dy=Math.round(Math.min(1,(D.cy-(bot-E))/E)*18);
+  if(dy){const y=scrollY;scrollBy(0,dy);if(scrollY!==y)dFind()}
+  D.raf=requestAnimationFrame(dTick);
+}
+function dKey(e){if(e.key==='Escape'&&D){e.preventDefault();e.stopPropagation();dEnd()}}
+function dEnd(){
+  const d=D;if(!d)return null;D=null;
+  removeEventListener('pointermove',dMove);removeEventListener('pointerup',dUp);removeEventListener('pointercancel',dEnd);removeEventListener('keydown',dKey,true);
+  cancelAnimationFrame(d.raf);if(d.ghost)d.ghost.remove();
+  document.body.classList.remove('dragging');d.el.classList.remove('drag-src');dClear();
+  if(d.on){const stop=ev=>{ev.stopPropagation();ev.preventDefault()};addEventListener('click',stop,true);setTimeout(()=>removeEventListener('click',stop,true),0)}  // il clic dopo il rilascio non apre la scelta del file
+  return d;
+}
+function dUp(){const d=dEnd();if(d&&d.on&&d.to!=null){d.o.drop(d.el,d.from,d.to);save();renderEditor()}}
 
 /* ---------- anteprima / stampa ---------- */
 function sheetHTML(ex,ei){
@@ -368,7 +450,7 @@ async function imgBytes(dataUrl,isMm){
   return {bytes:u,ext,cx:Math.round(w*k*36000),cy:Math.round(h*k*36000)};
 }
 async function buildDocx(){
-  const s=S.settings,n=s.n,acc=(s.color||'#E8700A').replace('#','').toUpperCase();
+  const s=S.settings,n=s.n,acc=(s.color||'#069494').replace('#','').toUpperCase();
   const media=[],rels=[];let docId=1;
   const addImg=async(src,isMm)=>{const o=await imgBytes(src,isMm);const k=media.length+1,rid='rId'+(k+10);media.push({name:`word/media/image${k}.${o.ext}`,data:o.bytes});rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${k}.${o.ext}"/>`);
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${o.cx}" cy="${o.cy}"/><wp:docPr id="${docId++}" name="img${k}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="img${k}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${o.cx}" cy="${o.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`};
