@@ -8,8 +8,8 @@
 :root{--acc:#069494;--ink:#222;--mut:#6b6b6b;--line:#d8d4cc;--bg:#f6f3ee;--card:#fff}
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg)}
-header.app{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;position:sticky;top:0;z-index:5}
-header.app h1{font-size:18px;margin:0 12px 0 0;color:var(--acc)}
+header.app{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:0;z-index:5}
+header.app h1{font-size:18px;margin:0 8px 0 0;color:var(--acc)}
 button,.btn{font:inherit;font-size:14px;padding:7px 12px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}
 button:hover,.btn:hover{background:#f0ece4}
 button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:bold}
@@ -104,6 +104,7 @@ body.dragging .slot.hot{border-color:var(--line);box-shadow:none}
   .sheet:last-child{page-break-after:auto;break-after:auto}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+header.app button{padding:7px 10px}
 </style>
 </head>
 <body>
@@ -112,6 +113,8 @@ body.dragging .slot.hot{border-color:var(--line);box-shadow:none}
   <button class="tab on" id="tabE">Modifica</button>
   <button class="tab" id="tabP">Anteprima e stampa</button>
   <span class="sp"></span>
+  <button id="btnAddTop" title="Aggiunge un esercizio vuoto in fondo all’elenco">+ Esercizio</button>
+  <button id="btnNew" title="Ricomincia da zero con un progetto vuoto">Nuovo</button>
   <button id="btnOpen">Apri progetto…</button>
   <button id="btnSave">Salva progetto</button>
   <button class="primary" id="btnDocx">Esporta Word (.docx)</button>
@@ -260,7 +263,17 @@ function renderEditor(){
 $('#nSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.settings.n=+b.dataset.n;save();renderEditor()});
 const bind=(id,k,type)=>$(id).addEventListener('input',e=>{S.settings[k]=type==='c'?e.target.checked:e.target.value;if(k==='color')document.documentElement.style.setProperty('--acc',e.target.value);if(k==='upper')$('#exList').classList.toggle('up',S.settings.upper);save()});
 bind('#sTitle','title');bind('#sPrefix','prefix');bind('#sInstr','instr');bind('#sColor','color');bind('#sCirc','circ','c');bind('#sUp','upper','c');bind('#sSol','sol','c');
-$('#btnAdd').onclick=()=>{S.exercises.push(newEx());save();renderEditor();window.scrollTo(0,document.body.scrollHeight)};
+function addExercise(){
+  if($('#editor').style.display==='none')show('e');
+  S.exercises.push(newEx());save();renderEditor();
+  const last=[...document.querySelectorAll('#exList>.ex')].pop();
+  if(last){last.scrollIntoView({behavior:'smooth',block:'center'});const t=last.querySelector('[data-act="etitle"]');if(t)t.focus({preventScroll:true})}
+}
+$('#btnAdd').onclick=addExercise;$('#btnAddTop').onclick=addExercise;
+$('#btnNew').onclick=()=>{
+  if(!confirm('Iniziare un nuovo progetto vuoto?\nGli esercizi attuali verranno tolti: se ti servono, prima usa “Salva progetto”.'))return;
+  S={settings:defSettings(),exercises:[newEx()]};save();show('e');
+};
 
 // eventi lista esercizi (delegati)
 const pickFile=(multi,cb)=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=!!multi;i.onchange=()=>cb([...i.files]);i.click()};
