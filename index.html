@@ -66,6 +66,8 @@ body.dragging .slot.hot{border-color:var(--line);box-shadow:none}
 .ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#fff;border:2px solid var(--acc);border-radius:8px;box-shadow:0 6px 18px #0004;max-width:300px;font-size:13px}
 .ghost img{width:44px;height:44px;object-fit:contain}
 .ghost b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;max-width:80vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}
+.toast.show{opacity:1}
 .warn{background:#fff4e0;border:1px solid #f0c97a;padding:8px 12px;border-radius:8px;font-size:13px;margin-bottom:12px}
 /* anteprima / stampa */
 #pages{zoom:.62;display:flex;flex-direction:column;gap:18px;align-items:center}
@@ -149,7 +151,10 @@ header.app button{padding:7px 10px}
   <div id="pages"></div>
 </div>
 </main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
+let toastT=0;
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),4000)}
 const MAXN=6, MAXCARDS=6;
 const LS='ordina-sequenza-v1';
 const defSettings=()=>({n:4,title:'ORDINA LA SEQUENZA',prefix:'',instr:'Guarda le immagini e leggi le frasi. Taglia le tessere e incollale nell’ordine giusto.',color:'#069494',circ:true,sol:true,upper:true});
@@ -518,24 +523,55 @@ async function buildDocx(){
     f('word/_rels/document.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`),
     f('word/document.xml',doc),...media]);
 }
+/* ---------- scelta della cartella di salvataggio (Chrome, Edge); altrimenti download normale ---------- */
+const FS_OK='showSaveFilePicker' in window;
+const TYPES={
+  json:{description:'Progetto Ordina la sequenza',accept:{'application/json':['.json']}},
+  docx:{description:'Documento Word',accept:{'application/vnd.openxmlformats-officedocument.wordprocessingml.document':['.docx']}}
+};
+let lastHandle=null,warnedNoFs=false;
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('ordina-sequenza',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function kvGet(k){try{const db=await idb();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){return null}}
+async function kvSet(k,v){try{const db=await idb();await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res;t.onabort=res})}catch(e){}}
+if(FS_OK)kvGet('lastHandle').then(h=>{if(h&&!lastHandle)lastHandle=h});
+function plainDownload(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+/* Apre la finestra "Salva con nome" (riparte dall’ultima cartella usata). Restituisce il nome del file, o null se annulli. */
+async function saveAs(kind,name,getBlob){
+  if(!FS_OK){
+    plainDownload(await getBlob(),name);
+    if(!warnedNoFs){warnedNoFs=true;setTimeout(()=>alert('Questo browser non permette di scegliere la cartella: il file va nella cartella Download. Con Chrome o Edge compare la finestra di salvataggio.'),300)}
+    return name;
+  }
+  const o={id:'ordina-cartella',suggestedName:name,types:[TYPES[kind]]};
+  if(lastHandle)o.startIn=lastHandle;
+  let h;
+  try{h=await showSaveFilePicker(o)}
+  catch(e){
+    if(e&&e.name==='AbortError')return null;
+    if(o.startIn){delete o.startIn;try{h=await showSaveFilePicker(o)}catch(e2){if(e2&&e2.name==='AbortError')return null;throw e2}}else throw e;
+  }
+  lastHandle=h;kvSet('lastHandle',h);
+  const blob=await getBlob(),w=await h.createWritable();await w.write(blob);await w.close();
+  return h.name;
+}
 async function exportDocx(){
-  const b=$('#btnDocx'),t=b.textContent;b.textContent='Creo il file…';b.disabled=true;
+  const b=$('#btnDocx'),t=b.textContent;b.disabled=true;
   try{
-    const blob=await buildDocx();
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-    a.download='Ordina_la_sequenza'+(S.settings.prefix.trim()?'_'+S.settings.prefix.trim().replace(/[^\w\-]+/g,'_'):'')+'.docx';
-    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+    const base='Ordina_la_sequenza'+(S.settings.prefix.trim()?'_'+S.settings.prefix.trim().replace(/[^\w\-]+/g,'_'):'')+'.docx';
+    const n=await saveAs('docx',base,async()=>{b.textContent='Creo il file…';return buildDocx()});
+    if(n)toast('Word esportato: '+n);
   }catch(e){alert('Errore nella creazione del file Word: '+e.message)}
   b.textContent=t;b.disabled=false;
 }
 $('#btnDocx').onclick=exportDocx;
 
 /* ---------- progetto ---------- */
-$('#btnSave').onclick=()=>{
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));
-  a.download=(S.settings.prefix.trim()||'ordina-la-sequenza').replace(/[^\w\-]+/g,'_')+'.ordina.json';
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+$('#btnSave').onclick=async()=>{
+  try{
+    const name=(S.settings.prefix.trim()||'ordina-la-sequenza').replace(/[^\w\-]+/g,'_')+'.ordina.json';
+    const n=await saveAs('json',name,async()=>new Blob([JSON.stringify(S)],{type:'application/json'}));
+    if(n)toast('Progetto salvato: '+n);
+  }catch(e){alert('Salvataggio non riuscito: '+e.message)}
 };
 $('#btnOpen').onclick=()=>$('#fileProj').click();
 $('#fileProj').onchange=e=>{
